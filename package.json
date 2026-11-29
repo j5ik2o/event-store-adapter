@@ -2,7 +2,7 @@
   "name": "event-store-adapter",
   "private": true,
   "devDependencies": {
-    "aislop": "0.20.1"
+    "aislop": "0.22.2"
   },
   "scripts": {
     "check:aislop": "node scripts/aislop-check-bootstrap.mjs check",
