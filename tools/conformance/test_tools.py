@@ -855,6 +855,46 @@ class ConformanceToolsTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate.check_value(row, "row")
 
+    def copy_documents(self):
+        document_root = Path(self.temporary.name) / "documents"
+        for relative in validate.DOCUMENT_COUNTS:
+            target = document_root / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(validate.REPOSITORY_ROOT / relative, target)
+        return document_root
+
+    def shift_count(self, document_root, relative, name):
+        path = document_root / relative
+        text = path.read_text(encoding="utf-8")
+        pattern, names = validate.DOCUMENT_COUNTS[relative]
+        match = pattern.search(text)
+        index = names.index(name) + 1
+        written = int(match.group(index))
+        path.write_text(text[:match.start(index)] + str(written + 1) + text[match.end(index):], encoding="utf-8")
+        return written
+
+    def test_documented_counts_match_the_data(self):
+        validate.validate(self.root, validate.DEFAULT_SPEC_ROOT, check_manifest=False,
+                          document_root=self.copy_documents())
+
+    def test_documented_case_count_drift_is_rejected(self):
+        document_root = self.copy_documents()
+        written = self.shift_count(document_root, "docs/conformance-guide.md", "total")
+        with self.rejected(f"docs/conformance-guide.md: 文書の数が実数と違う: total は文書で {written + 1}、実数は {written}"):
+            validate.validate(self.root, validate.DEFAULT_SPEC_ROOT, check_manifest=False, document_root=document_root)
+
+    def test_documented_rule_count_drift_is_rejected(self):
+        document_root = self.copy_documents()
+        written = self.shift_count(document_root, "docs/conformance-guide.ja.md", "defined_rules")
+        with self.rejected(f"docs/conformance-guide.ja.md: 文書の数が実数と違う: defined_rules は文書で {written + 1}、実数は {written}"):
+            validate.validate(self.root, validate.DEFAULT_SPEC_ROOT, check_manifest=False, document_root=document_root)
+
+    def test_missing_count_sentence_is_rejected(self):
+        document_root = self.copy_documents()
+        (document_root / "conformance/README.md").write_text("件数の文がない\n", encoding="utf-8")
+        with self.rejected("conformance/README.md: 件数の文が 1 つではない"):
+            validate.validate(self.root, validate.DEFAULT_SPEC_ROOT, check_manifest=False, document_root=document_root)
+
 
 if __name__ == "__main__":
     unittest.main()

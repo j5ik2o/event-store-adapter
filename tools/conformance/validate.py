@@ -17,6 +17,25 @@ from manifest import DEFAULT_ROOT, read_json, verify
 from reference_model import NO_CHANGE_FEED_BACKENDS, NO_TTL_BACKENDS, equal_json, replay
 
 DEFAULT_SPEC_ROOT = Path(__file__).resolve().parents[2] / "docs" / "spec"
+REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
+# 場面のファイルの置き場所（conformance/ からの相対ディレクトリ）と、文書の内訳の名前。
+SCENARIO_GROUPS = {"scenarios/core": "common", "dynamodb": "dynamodb", "memory": "memory", "sqlite": "sqlite",
+                   "spanner": "spanner", "bigtable": "bigtable", "scenarios/stores": "shared"}
+JAPANESE_COUNTS = (re.compile(
+    r"値(\d+)件、操作場面(\d+)件（共通(\d+)件・DynamoDB固有(\d+)件・メモリ固有(\d+)件・SQLite固有(\d+)件・"
+    r"Spanner固有(\d+)件・Bigtable固有(\d+)件・SQLite・Spanner・Bigtable に共通の共有(\d+)件）、配置(\d+)件の計(\d+)件で、"
+    r"(\d+)規則を対象とする。7つの仕様の文書が定義する(\d+)規則"),
+    ("values", "scenarios", "common", "dynamodb", "memory", "sqlite", "spanner", "bigtable", "shared", "layout",
+     "total", "covered_rules", "defined_rules"))
+ENGLISH_COUNTS = (re.compile(
+    r"It has (\d+) cases in total: (\d+) values, (\d+) operation scenarios \((\d+) common, (\d+) DynamoDB-specific, "
+    r"(\d+) memory-specific, (\d+) SQLite-specific, (\d+) Spanner-specific, (\d+) Bigtable-specific, and (\d+) shared "
+    r"scenario common to SQLite, Spanner, and Bigtable\), and (\d+) layout, covering (\d+) rules\. Of the (\d+) rules"),
+    ("total", "values", "scenarios", "common", "dynamodb", "memory", "sqlite", "spanner", "bigtable", "shared", "layout",
+     "covered_rules", "defined_rules"))
+# 手で書いた件数の文を持つ文書（リポジトリのルートからの相対パス）。
+DOCUMENT_COUNTS = {"conformance/README.md": JAPANESE_COUNTS, "docs/conformance-guide.ja.md": JAPANESE_COUNTS,
+                   "docs/conformance-guide.md": ENGLISH_COUNTS}
 FORMATS = {"values", "scenarios", "layout", "coverage", "manifest"}
 DY19_APIS = {"GetItem", "BatchGetItem", "Query", "TransactWriteItems", "BatchWriteItem", "UpdateItem"}
 PHASES = {
@@ -568,7 +587,35 @@ def coverage_text(documents, coverage, defined):
     return "\n".join(lines) + "\n"
 
 
-def validate(root, spec_root, update_coverage=False, check_manifest=True):
+def count_facts(documents, covered, defined):
+    facts = {"values": 0, "scenarios": 0, "layout": 0, "covered_rules": len(covered), "defined_rules": len(defined)}
+    facts.update({group: 0 for group in SCENARIO_GROUPS.values()})
+    for relative, document in documents.items():
+        cases = len(document.get("cases", []))
+        if document["format"] in {"values", "layout"}:
+            facts[document["format"]] += cases
+        elif document["format"] == "scenarios":
+            group = SCENARIO_GROUPS.get(relative.rsplit("/", 1)[0])
+            if group is None:
+                raise ValueError(f"{relative}: 件数の内訳の分類がない場面のファイル")
+            facts["scenarios"] += cases
+            facts[group] += cases
+    facts["total"] = facts["values"] + facts["scenarios"] + facts["layout"]
+    return facts
+
+
+def check_document_counts(document_root, facts):
+    for relative, (pattern, names) in DOCUMENT_COUNTS.items():
+        matches = pattern.findall((document_root / relative).read_text(encoding="utf-8"))
+        if len(matches) != 1:
+            raise ValueError(f"{relative}: 件数の文が 1 つではない（{len(matches)} 個）")
+        wrong = [f"{name} は文書で {written}、実数は {facts[name]}"
+                 for name, written in zip(names, matches[0]) if int(written) != facts[name]]
+        if wrong:
+            raise ValueError(f"{relative}: 文書の数が実数と違う: " + "; ".join(wrong))
+
+
+def validate(root, spec_root, update_coverage=False, check_manifest=True, document_root=None):
     schemas = {}
     registry = Registry()
     for path in sorted((root / "schema").glob("*.json")):
@@ -632,6 +679,8 @@ def validate(root, spec_root, update_coverage=False, check_manifest=True):
         raise ValueError("COVERAGE.md がデータと不一致。--update-coverage で生成すること")
     if check_manifest:
         verify(root)
+    if document_root is not None:
+        check_document_counts(document_root, count_facts(documents, covered, defined))
     counts = {kind: sum(len(doc.get("cases", [])) for doc in documents.values() if doc["format"] == kind)
               for kind in ["values", "scenarios", "layout"]}
     return len(schemas), len(documents), counts, len(covered), len(exclusions), model_checked, model_skipped
@@ -647,7 +696,8 @@ def main():
     args = parser.parse_args()
     try:
         schemas, documents, counts, covered, excluded, model_checked, model_skipped = validate(
-            args.root, args.spec_root, args.update_coverage, not args.update_coverage)
+            args.root, args.spec_root, args.update_coverage, not args.update_coverage,
+            None if args.update_coverage else REPOSITORY_ROOT)
         print(f"schema: OK ({schemas} schemas, {documents} data files)")
         print(f"ids/references: OK ({sum(counts.values())} unique cases; {counts})")
         print(f"rules/coverage: OK ({covered} covered rules, {excluded} exclusions)")
@@ -658,6 +708,8 @@ def main():
         for where, reason in model_skipped:
             if reason != "SDK要求・物理属性・メッセージの実装検査は実行器が担当":
                 print(f"model skip: {where}: {reason}")
+        if not args.update_coverage:
+            print(f"documents: OK ({len(DOCUMENT_COUNTS)} documents)")
         print("coverage: updated" if args.update_coverage else "manifest: OK")
     except Exception as error:
         print(f"validation: FAILED: {error}", file=sys.stderr)
