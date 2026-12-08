@@ -1,12 +1,13 @@
 """Local の実 HTTP 要求と応答を観測する。必要時だけ実項目の接頭辞でページを分ける。"""
+
 import base64
-from decimal import Decimal
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
-from pathlib import Path
 import threading
 import urllib.error
 import urllib.request
+from decimal import Decimal
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 
 PAGE_BYTES = 1024 * 1024
 
@@ -56,9 +57,14 @@ class QueryObserver:
 
             def do_POST(self):
                 body = self.rfile.read(int(self.headers["Content-Length"]))
-                headers = {key: value for key, value in self.headers.items()
-                           if key.lower() not in ("host", "content-length", "connection")}
-                request = urllib.request.Request(observer.upstream, data=body, headers=headers, method="POST")
+                headers = {
+                    key: value
+                    for key, value in self.headers.items()
+                    if key.lower() not in ("host", "content-length", "connection")
+                }
+                request = urllib.request.Request(
+                    observer.upstream, data=body, headers=headers, method="POST"
+                )
                 try:
                     response = urllib.request.urlopen(request, timeout=60)
                 except urllib.error.HTTPError as error:
@@ -66,9 +72,15 @@ class QueryObserver:
                 with response:
                     raw = response.read()
                     status = response.status
-                    content_type = response.headers.get("Content-Type", "application/x-amz-json-1.0")
+                    content_type = response.headers.get(
+                        "Content-Type", "application/x-amz-json-1.0"
+                    )
                 operation = self.headers.get("X-Amz-Target", "").split(".")[-1]
-                outgoing = observer.observe_query(body, raw) if operation == "Query" and status == 200 else raw
+                outgoing = (
+                    observer.observe_query(body, raw)
+                    if operation == "Query" and status == 200
+                    else raw
+                )
                 self.send_response(status)
                 self.send_header("Content-Type", content_type)
                 self.send_header("Content-Length", str(len(outgoing)))
@@ -93,13 +105,24 @@ class QueryObserver:
         if self.correct_oversized_pages and sum(sizes) > PAGE_BYTES:
             count = fitting_item_count(sizes)
             last = items[count - 1]
-            effective = dict(received, Items=items[:count], Count=count, ScannedCount=count,
-                             LastEvaluatedKey={"aid": last["aid"], "seq_nr": last["seq_nr"]})
+            effective = dict(
+                received,
+                Items=items[:count],
+                Count=count,
+                ScannedCount=count,
+                LastEvaluatedKey={"aid": last["aid"], "seq_nr": last["seq_nr"]},
+            )
             outgoing = json.dumps(effective, separators=(",", ":")).encode()
             corrected = True
-        row = {"context": dict(self.context), "request": sent, "raw_response": received,
-               "effective_response": effective, "actual_item_bytes": sizes,
-               "raw_bytes": sum(sizes), "corrected_from_actual_prefix": corrected}
+        row = {
+            "context": dict(self.context),
+            "request": sent,
+            "raw_response": received,
+            "effective_response": effective,
+            "actual_item_bytes": sizes,
+            "raw_bytes": sum(sizes),
+            "corrected_from_actual_prefix": corrected,
+        }
         with self.lock:
             self.records.append(row)
             with self.output.open("a") as stream:

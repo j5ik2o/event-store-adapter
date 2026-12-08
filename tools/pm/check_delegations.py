@@ -6,6 +6,7 @@ checkpoints. Recovering missing start evidence changes that sequence; regenerate
 the checkpoint export from the same ledger after recovery. URLs are checked for
 syntax only, not comment existence or proof that the work was performed.
 """
+
 import argparse
 import csv
 import re
@@ -15,8 +16,19 @@ from pathlib import Path
 COMMENT = re.compile(r"https://github\.com/[^/\s]+/[^/\s]+/issues/\d+#issuecomment-\d+")
 
 
-LEDGER_FIELDS = {"launch", "task_id", "delegation", "issue_start_record", "issue_start_comments"}
-CHECKPOINT_FIELDS = {"counter", "boundary", "correct_issue_evidence", "reflect_issue_evidence"}
+LEDGER_FIELDS = {
+    "launch",
+    "task_id",
+    "delegation",
+    "issue_start_record",
+    "issue_start_comments",
+}
+CHECKPOINT_FIELDS = {
+    "counter",
+    "boundary",
+    "correct_issue_evidence",
+    "reflect_issue_evidence",
+}
 
 
 def read_rows(path, required):
@@ -26,7 +38,9 @@ def read_rows(path, required):
         if len(fields) != len(set(fields)) or not required.issubset(fields):
             raise ValueError(f"{path}: missing or duplicate required headers")
         rows = list(reader)
-        if any(None in row or any(value is None for value in row.values()) for row in rows):
+        if any(
+            None in row or any(value is None for value in row.values()) for row in rows
+        ):
             raise ValueError(f"{path}: row width does not match headers")
         return rows
 
@@ -46,27 +60,43 @@ def audit(ledger, checkpoints):
             continue
         task = row["task_id"]
         if not task or task in seen:
-            problems.append(f"{row['delegation']}: missing or duplicate task_id; reconcile the launch export")
+            problems.append(
+                f"{row['delegation']}: missing or duplicate task_id; reconcile the launch export"
+            )
         seen.add(task)
-        if row["issue_start_record"] != "present" or not valid_evidence(row["issue_start_comments"]):
-            problems.append(f"{row['delegation']}: missing issue start comment; recover the original evidence without inventing a past record")
+        if row["issue_start_record"] != "present" or not valid_evidence(
+            row["issue_start_comments"]
+        ):
+            problems.append(
+                f"{row['delegation']}: missing issue start comment; recover the original evidence without inventing a past record"
+            )
         else:
             recorded += 1
     indexed = {}
     for row in checkpoints:
         boundary = int(row["boundary"])
-        if row["counter"] not in {"all-started", "issue-recorded-started"} or boundary <= 0 or boundary % 20:
-            raise ValueError("checkpoint must name a supported counter and a positive multiple of twenty")
+        if (
+            row["counter"] not in {"all-started", "issue-recorded-started"}
+            or boundary <= 0
+            or boundary % 20
+        ):
+            raise ValueError(
+                "checkpoint must name a supported counter and a positive multiple of twenty"
+            )
         key = (row["counter"], boundary)
         if key in indexed:
-            problems.append(f"{key}: duplicate checkpoint row; reconcile the checkpoint export")
+            problems.append(
+                f"{key}: duplicate checkpoint row; reconcile the checkpoint export"
+            )
         indexed[key] = row
     for boundary in range(20, recorded + 1, 20):
         row = indexed.get(("issue-recorded-started", boundary))
         for skill in ("correct", "reflect"):
             evidence = row.get(f"{skill}_issue_evidence", "") if row else ""
             if not valid_evidence(evidence):
-                problems.append(f"recorded delegation {boundary}: {skill} completion evidence missing; finish it and record its issue comment URL")
+                problems.append(
+                    f"recorded delegation {boundary}: {skill} completion evidence missing; finish it and record its issue comment URL"
+                )
     return problems
 
 
@@ -76,7 +106,10 @@ def main():
     parser.add_argument("checkpoints", type=Path)
     args = parser.parse_args()
     try:
-        problems = audit(read_rows(args.ledger, LEDGER_FIELDS), read_rows(args.checkpoints, CHECKPOINT_FIELDS))
+        problems = audit(
+            read_rows(args.ledger, LEDGER_FIELDS),
+            read_rows(args.checkpoints, CHECKPOINT_FIELDS),
+        )
     except (OSError, KeyError, ValueError, csv.Error) as error:
         print(f"Invalid delegation export: {error}", file=sys.stderr)
         return 2

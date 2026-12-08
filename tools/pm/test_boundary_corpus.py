@@ -46,6 +46,9 @@ class CorpusTests(unittest.TestCase):
                 directory = Path(tmp)
                 script = directory / 'runner.py'
                 script.write_text(Path(corpus.__file__).read_text(encoding='utf-8'), encoding='utf-8')
+                (directory / 'boundary_corpus_checks.py').write_text(
+                    Path(corpus.__file__).with_name('boundary_corpus_checks.py').read_text(encoding='utf-8'),
+                    encoding='utf-8')
                 data = json.loads(Path(corpus.__file__).with_suffix('.json').read_text(encoding='utf-8'))
                 data['cases'] = [c for c in data['cases'] if c['id'] == 'ci-late_body']
                 script.with_suffix('.json').write_text(json.dumps(data), encoding='utf-8')
@@ -66,6 +69,9 @@ class CorpusTests(unittest.TestCase):
             directory = Path(tmp)
             script = directory / 'runner.py'
             script.write_text(Path(corpus.__file__).read_text(encoding='utf-8'), encoding='utf-8')
+            (directory / 'boundary_corpus_checks.py').write_text(
+                Path(corpus.__file__).with_name('boundary_corpus_checks.py').read_text(encoding='utf-8'),
+                encoding='utf-8')
             data = json.loads(Path(corpus.__file__).with_suffix('.json').read_text(encoding='utf-8'))
             data['cases'] = [c for c in data['cases'] if c['id'] == 'pr-normal']
             script.with_suffix('.json').write_text(json.dumps(data), encoding='utf-8')
@@ -86,6 +92,9 @@ class CorpusTests(unittest.TestCase):
             directory = Path(tmp)
             script = directory / 'runner.py'
             script.write_text(Path(corpus.__file__).read_text(encoding='utf-8'), encoding='utf-8')
+            (directory / 'boundary_corpus_checks.py').write_text(
+                Path(corpus.__file__).with_name('boundary_corpus_checks.py').read_text(encoding='utf-8'),
+                encoding='utf-8')
             data = json.loads(Path(corpus.__file__).with_suffix('.json').read_text(encoding='utf-8'))
             data['cases'] = [c for c in data['cases'] if c['id'] == 'artifact-roundtrip']
             script.with_suffix('.json').write_text(json.dumps(data), encoding='utf-8')
@@ -238,6 +247,9 @@ sys.exit(1)
             with self.subTest(cases=cases), tempfile.TemporaryDirectory() as tmp:
                 script = Path(tmp) / 'runner.py'
                 script.write_text(Path(corpus.__file__).read_text(encoding='utf-8'), encoding='utf-8')
+                (Path(tmp) / 'boundary_corpus_checks.py').write_text(
+                    Path(corpus.__file__).with_name('boundary_corpus_checks.py').read_text(encoding='utf-8'),
+                    encoding='utf-8')
                 script.with_suffix('.json').write_text(json.dumps({'cases': cases}), encoding='utf-8')
                 output = Path(tmp) / 'run'
                 proc = subprocess.run([sys.executable, '-B', str(script), '--output', str(output)],

@@ -7,7 +7,6 @@
     "security"
   ],
   "missingToolsAllowed": {
-    "ruff": "未導入のため Python の format/lint は動かない。今回の aislop 組み込みでは ruff を導入しないと決めた。",
     "golangci-lint": "未導入のため Go の lint は動かない。今回の aislop 組み込みでは golangci-lint を導入しないと決めた。",
     "pmd": "未導入のため Java の lint は動かない。今回の aislop 組み込みでは pmd を導入しないと決めた。"
   },
@@ -137,12 +136,6 @@
         {
           "engine": "ai-slop",
           "rule": "ai-slop/python-chained-dict-get",
-          "file": "tools/conformance/validate.py",
-          "message": "Chained `.get(..., {})` defaults hide missing-data cases."
-        },
-        {
-          "engine": "ai-slop",
-          "rule": "ai-slop/python-chained-dict-get",
           "file": "tools/pm/delegation_preflight.py",
           "message": "Chained `.get(..., {})` defaults hide missing-data cases."
         },
@@ -174,18 +167,6 @@
           "engine": "ai-slop",
           "rule": "ai-slop/python-chained-dict-get",
           "file": "tools/pm/thread_worktree_audit.py",
-          "message": "Chained `.get(..., {})` defaults hide missing-data cases."
-        },
-        {
-          "engine": "ai-slop",
-          "rule": "ai-slop/python-chained-dict-get",
-          "file": "tools/spikes/dynamodb-emulators/probe.py",
-          "message": "Chained `.get(..., {})` defaults hide missing-data cases."
-        },
-        {
-          "engine": "ai-slop",
-          "rule": "ai-slop/python-chained-dict-get",
-          "file": "tools/spikes/dynamodb-emulators/probe.py",
           "message": "Chained `.get(..., {})` defaults hide missing-data cases."
         }
       ]
@@ -221,17 +202,6 @@
           "rule": "ai-slop/narrative-comment",
           "file": "tools/release-notes/create-release-note-header.py",
           "message": "Narrative comment block (decorative separator)"
-        }
-      ]
-    },
-    {
-      "reason": "誤検出。tools/release-notes/create-release-note-header.py:27 の `print(header)` は、リリースノートの見出し行を標準出力へ書く処理そのもの（tools/release-notes/README.md:8,18）で、残骸のデバッグ出力ではない。aislop が残骸の print と誤認しただけなので修正しない。",
-      "findings": [
-        {
-          "engine": "ai-slop",
-          "rule": "ai-slop/python-print-debug",
-          "file": "tools/release-notes/create-release-note-header.py",
-          "message": "`print()` in production code — usually a leftover debug statement."
         }
       ]
     },
@@ -401,17 +371,6 @@
           "rule": "ai-slop/hallucinated-import",
           "file": "tools/interop/drivers/js/driver.mjs",
           "message": "Imports \"@aws-sdk/client-dynamodb\" but it's not declared in package.json"
-        }
-      ]
-    },
-    {
-      "reason": "scripts/aislop-check-bootstrap.mjs は j5ik2o/ci の aislop-check-v6 の aislop/bootstrap.mjs の写しで、ピンの SHA-256 で中身を固定している。ここでは分けられないため、理由付きで受け入れる。ci の側で bootstrap を小さくするか検査から外したら、このエントリを削除する。解消は https://github.com/j5ik2o/event-store-adapter/issues/185 で追跡し、issue が閉じたらこのエントリを削除する。同じ指摘を takt-dash でも受け入れており（https://github.com/j5ik2o/takt-dash/issues/476 ）、分け方は https://github.com/j5ik2o/takt-dash/pull/477 を参照した。",
-      "findings": [
-        {
-          "engine": "code-quality",
-          "rule": "complexity/file-too-large",
-          "file": "scripts/aislop-check-bootstrap.mjs",
-          "message": "File too large (limit: 400, flagged above 441 lines)"
         }
       ]
     }
