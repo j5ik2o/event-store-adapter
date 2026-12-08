@@ -120,7 +120,7 @@ Placed on 2026-10-15. The owner decided the method and scope. This is because on
 
 - The base configuration is common to all repositories. Based on `config:recommended`, minor, patch, pin, digest, and devDependencies updates are merged automatically if the required checks pass.
 - Major updates are not merged automatically.
-- Renovate is not installed in this repository (the hub). It has no CI or branch protection, and the only things to update are the versions pinned under `tools/` (the conformance test tool, the interoperability tool, and the measurement records). These are pinned as records of measurements, so bumping a version would make them inconsistent with the records (the owner decided this on 2026-10-13 and closed PR #20).
+- Renovate is not installed in this repository (the hub). It has no branch protection, its CI (`.github/workflows/ci.yml`) runs only the conformance checks, and the only things to update are the versions pinned under `tools/` (the conformance test tool, the interoperability tool, and the measurement records). These are pinned as records of measurements, so bumping a version would make them inconsistent with the records (the owner decided this on 2026-10-13 and closed PR #20).
 - The coordinator periodically takes stock of Renovate PRs that remain open. Merge those whose CI passes. For those that do not, have a worker fix them, or record the reason for not acting in the block setting of `renovate.json` with a `description` (the same form as the block on the JUnit major update in java). Only escalate to the owner what needs a decision.
 
 <a id="6-エージェントによる運用"></a>

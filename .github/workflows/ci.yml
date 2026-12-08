@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+permissions:
+  contents: read
+
+jobs:
+  conformance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.15"
+      - name: Install uv
+        run: python3 -m pip install uv==0.13.5
+      - name: Verify the conformance data against its manifest
+        run: python3 tools/conformance/manifest.py verify
+      - name: Validate the conformance data
+        run: uv run --project tools/conformance --locked python tools/conformance/validate.py
+      - name: Run the unit tests of the conformance tools
+        run: uv run --project tools/conformance --locked python -m unittest discover -s tools/conformance -p 'test_*.py'
+
+  ci-success:
+    name: CI Success
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    needs: [conformance]
+    if: always()
+    permissions: {}
+    steps:
+      - name: Check CI results
+        env:
+          CONFORMANCE_RESULT: ${{ needs.conformance.result }}
+        run: |
+          if [[ "$CONFORMANCE_RESULT" != "success" ]]; then
+            echo "CI did not succeed: conformance=$CONFORMANCE_RESULT"
+            exit 1
+          fi
