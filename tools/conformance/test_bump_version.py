@@ -1,5 +1,6 @@
 """版上げのスクリプトが、版の書かれたすべての場所をそろえて変え、失敗のときは何も変えないことを確認する。"""
 
+import hashlib
 from pathlib import Path
 import shutil
 import subprocess
@@ -12,7 +13,12 @@ import validate
 
 TOOLS = Path(__file__).resolve().parent
 REPOSITORY = TOOLS.parents[1]
-COPIED = ["tools/conformance/manifest.py", "docs/conformance-guide.md", "docs/conformance-guide.ja.md"]
+COPIED = ["tools/conformance/manifest.py", "docs/conformance-guide.md", "docs/conformance-guide.ja.md",
+          "docs/spec/README.md", "docs/spec/README.ja.md",
+          "docs/plan/implementation-plan.md", "docs/plan/implementation-plan.ja.md"]
+# 過去の版を記録として残す文書。古い版の番号が残ってよい。
+HISTORY = {"docs/spec/README.md", "docs/spec/README.ja.md",
+           "docs/plan/implementation-plan.md", "docs/plan/implementation-plan.ja.md"}
 
 
 class BumpVersionTests(unittest.TestCase):
@@ -35,8 +41,11 @@ class BumpVersionTests(unittest.TestCase):
     def snapshot(self):
         return {path: path.read_bytes() for path in sorted(self.repository.rglob("*")) if path.is_file()}
 
+    def text(self, relative):
+        return (self.repository / relative).read_text(encoding="utf-8")
+
     def test_bump_updates_every_version_and_rebuilds_the_manifest(self):
-        result = self.bump("9.0.0")
+        result = self.bump("9.0.0", "--date", "2099-01-02")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn(f"bump: OK ({self.old} -> 9.0.0", result.stdout)
         verify = subprocess.run([sys.executable, str(self.repository / "tools/conformance/manifest.py"), "verify",
@@ -45,24 +54,42 @@ class BumpVersionTests(unittest.TestCase):
         self.assertIn("version 9.0.0", verify.stdout)
         validate.validate(self.repository / "conformance", validate.DEFAULT_SPEC_ROOT, check_manifest=False)
         for path, content in self.snapshot().items():
-            with self.subTest(path=path.relative_to(self.repository).as_posix()):
-                self.assertNotIn(self.old.encode("utf-8"), content)
+            relative = path.relative_to(self.repository).as_posix()
+            if relative not in HISTORY:
+                with self.subTest(path=relative):
+                    self.assertNotIn(self.old.encode("utf-8"), content)
+
+    def test_bump_adds_the_version_to_the_specification_table_and_the_plan_hashes(self):
+        result = self.bump("9.0.0", "--date", "2099-01-02")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        digest = hashlib.sha256((self.repository / "conformance/manifest.json").read_bytes()).hexdigest()
+        self.assertIn(f"manifest sha256: {digest}", result.stdout)
+        self.assertRegex(self.text("docs/spec/README.md"), rf"\(v9\.0\.0, 2099-01-02; v{self.old} is \d{{4}}-\d{{2}}-\d{{2}}, ")
+        self.assertRegex(self.text("docs/spec/README.ja.md"), rf"（v9\.0\.0、2099-01-02。v{self.old} は \d{{4}}-\d{{2}}-\d{{2}}、")
+        self.assertRegex(self.text("docs/plan/implementation-plan.md"),
+                         rf"v{self.old} is `[0-9a-f]{{64}}`, v9\.0\.0 is `{digest}`\)")
+        self.assertRegex(self.text("docs/plan/implementation-plan.ja.md"),
+                         rf"v{self.old} は `[0-9a-f]{{64}}`、v9\.0\.0 は `{digest}`）")
 
     def test_missing_place_fails_without_changing_any_file(self):
-        guide = self.repository / "docs/conformance-guide.md"
-        guide.write_text(guide.read_text(encoding="utf-8").replace(f"The version of the data is `{self.old}`.", ""),
-                         encoding="utf-8")
-        before = self.snapshot()
-        result = self.bump("9.0.0")
-        self.assertEqual(result.returncode, 1)
-        self.assertIn("bump: FAILED: docs/conformance-guide.md: 置き換える文字列が 1 つではない（0 個）", result.stderr)
-        self.assertEqual(self.snapshot(), before)
+        for relative, before in [("docs/conformance-guide.md", f"The version of the data is `{self.old}`."),
+                                 ("docs/plan/implementation-plan.ja.md", f"v{self.old} は `")]:
+            with self.subTest(path=relative):
+                original = self.text(relative)
+                (self.repository / relative).write_text(original.replace(before, ""), encoding="utf-8")
+                snapshot = self.snapshot()
+                result = self.bump("9.0.0", "--date", "2099-01-02")
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(f"bump: FAILED: {relative}: 置き換える文字列が 1 つではない（0 個）", result.stderr)
+                self.assertEqual(self.snapshot(), snapshot)
+                (self.repository / relative).write_text(original, encoding="utf-8")
 
-    def test_same_or_malformed_version_is_rejected(self):
+    def test_same_or_malformed_version_or_date_is_rejected(self):
         before = self.snapshot()
-        for version in [self.old, "9.0", "v9.0.0"]:
-            with self.subTest(version=version):
-                result = self.bump(version)
+        for arguments in [[self.old, "--date", "2099-01-02"], ["9.0", "--date", "2099-01-02"],
+                          ["v9.0.0", "--date", "2099-01-02"], ["9.0.0", "--date", "2099-13-01"]]:
+            with self.subTest(arguments=arguments):
+                result = self.bump(*arguments)
                 self.assertEqual(result.returncode, 1)
                 self.assertIn("bump: FAILED:", result.stderr)
         self.assertEqual(self.snapshot(), before)

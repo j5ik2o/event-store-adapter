@@ -304,6 +304,17 @@ python3 tools/conformance/manifest.py rebuild
 uv run --project tools/conformance --locked python tools/conformance/validate.py
 ```
 
+`validate.py` は、`conformance/README.md`・この案内・英語版に書いたケース数と規則数が、データと仕様から数えた数と一致することも検査する。ケースや規則を足したり除いたりしたときは、最後の照合の前に、この 3 つの文を直す。
+
+データの版を上げるときは、上の再生成の後に次を実行する。新しい版と、版を置く日を与える。
+
+```sh
+python3 tools/conformance/bump_version.py <新しい版> --date <YYYY-MM-DD>
+uv run --project tools/conformance --locked python tools/conformance/validate.py
+```
+
+スクリプトは、`tools/conformance/manifest.py` の `VERSION`、すべてのデータの `"version"`、Schema の `const`、`conformance/README.md`・この案内・英語版の版、`docs/spec/README.md`・日本語版の適合テストデータの行を変える。その後に manifest を作り直す。最後に、新しい `conformance/manifest.json` の SHA-256 を `docs/plan/implementation-plan.md`・日本語版に足す。実装計画の 2 つの文書は manifest の対象の外なので、この順序は循環しない。置き換える場所が 1 つでも見つからなければ、どのファイルも変えずに失敗する。仕様の README の合意（P-n）の行と要約の文、実装計画の新しい版の段落は、判断の記録なので手で書く。
+
 [網羅表](../conformance/COVERAGE.md)は `rules` と `coverage.json` から生成する。対象外の規則と理由も同じ表に載せる。規則の列挙は適合を証明するものではなく、実行器が対応する観測をすべて満たす必要がある。
 
 ## 参照モデルで期待値の矛盾を検出する
