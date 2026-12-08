@@ -74,6 +74,8 @@ python3 -m unittest discover -s tools/user-docs -p 'test_*.py'
 python3 -B -m unittest discover -s tools/release-notes -p 'test_*.py' -v
 ```
 
+CI (`.github/workflows/ci.yml`) runs the first three commands on every pull request to `main` and on every push to `main`. Run the other two locally.
+
 When you change the conformance data, regenerate and check it in the order given in [docs/conformance-guide.md](docs/conformance-guide.md). The interoperability check in `tools/interop/` and the test environment comparison in `tools/spikes/dynamodb-emulators/` need Docker and other tools, and are described in their own guides.
 
 ## Changing documents

@@ -76,6 +76,8 @@ python3 -m unittest discover -s tools/user-docs -p 'test_*.py'
 python3 -B -m unittest discover -s tools/release-notes -p 'test_*.py' -v
 ```
 
+CI（`.github/workflows/ci.yml`）は、`main` への PR と `main` への push のたびに、最初の 3 つのコマンドを実行する。残りの 2 つは手元で実行する。
+
 適合テストデータを変えたときは、[docs/conformance-guide.ja.md](docs/conformance-guide.ja.md) の順に再生成して照合する。`tools/interop/` の相互運用の検証と `tools/spikes/dynamodb-emulators/` の試験環境の比較は、Docker などが要るので、それぞれの案内に従う。
 
 ## 文書を変えるとき
