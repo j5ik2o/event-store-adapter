@@ -302,16 +302,16 @@ python3 tools/conformance/manifest.py rebuild
 uv run --project tools/conformance --locked python tools/conformance/validate.py
 ```
 
-`validate.py` also checks that the case and rule counts written in `conformance/README.md`, in this guide, and in its Japanese version match the counts taken from the data and the specification. When you add or remove cases or rules, correct these three sentences before the last check.
+`validate.py` also checks that the case and rule counts written in `conformance/README.md`, in this guide, and in its Japanese version match the counts taken from the data and the specification, and that the version written in those three documents and in `docs/spec/README.md` and `docs/spec/README.ja.md` matches `tools/conformance/manifest.py`. When you add or remove cases or rules without bumping the version, correct these three sentences before the last check.
 
-To raise the version of the data, run the following after the regeneration above. Give the new version and the date on which it is placed.
+To raise the version of the data, run the following after regenerating the coverage table. Give the new version and the date on which it is placed. Pass `--dry-run` first to verify all replacement targets without modifying any file.
 
 ```sh
+python3 tools/conformance/bump_version.py <new version> --date <YYYY-MM-DD> --dry-run
 python3 tools/conformance/bump_version.py <new version> --date <YYYY-MM-DD>
-uv run --project tools/conformance --locked python tools/conformance/validate.py
 ```
 
-The script changes `VERSION` in `tools/conformance/manifest.py`, `"version"` in every data file, `const` in the Schemas, the version in `conformance/README.md`, in this guide, and in its Japanese version, and the row of the conformance test data in `docs/spec/README.md` and its Japanese version. It then rebuilds the manifest. Last, it adds the SHA-256 of the new `conformance/manifest.json` to `docs/plan/implementation-plan.md` and its Japanese version. The two plan documents are outside the manifest, so this order has no cycle. If one of the places is missing, the script changes no file and fails. The agreement row (P-n) and the summary sentence in the specification README, and the paragraph for the new version in the implementation plan, are records of decisions. Write them by hand.
+The script changes `VERSION` in `tools/conformance/manifest.py`, `"version"` in every data file, `const` in the Schemas, the version in `conformance/README.md`, in this guide, and in its Japanese version, the case and rule counts in those three documents (recomputed from the data and specification), and the row of the conformance test data in `docs/spec/README.md` and its Japanese version. It then rebuilds the manifest. Next, it adds the SHA-256 of the new `conformance/manifest.json` to `docs/plan/implementation-plan.md` and its Japanese version. The two plan documents are outside the manifest, so this order has no cycle. Last, the script runs `manifest.py verify` and `validate.py` to verify the updated repository. If one of the places is missing, the script changes no file and fails. The agreement row (P-n) and the summary sentence in the specification README, and the paragraph for the new version in the implementation plan, are records of decisions. Write them by hand.
 
 The [coverage table](../conformance/COVERAGE.md) is generated from `rules` and `coverage.json`. Excluded rules and their reasons are listed in the same table. Enumerating rules does not prove conformance; the runner must satisfy all the corresponding observations.
 

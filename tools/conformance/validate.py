@@ -18,73 +18,21 @@ from data import (
     materialize,
     resolve_pointer,
 )
+from documents import (
+    DOCUMENT_FILES,
+    check_document_counts,
+    check_document_versions,
+    count_facts,
+    manifest_version,
+    specification_rules,
+)
 from jsonschema import Draft202012Validator
-from manifest import DEFAULT_ROOT, read_json, verify
+from manifest import DEFAULT_ROOT, VERSION, read_json, verify
 from reference_model import NO_CHANGE_FEED_BACKENDS, NO_TTL_BACKENDS, equal_json, replay
 from referencing import Registry, Resource
 
 DEFAULT_SPEC_ROOT = Path(__file__).resolve().parents[2] / "docs" / "spec"
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
-# 場面のファイルの置き場所（conformance/ からの相対ディレクトリ）と、文書の内訳の名前。
-SCENARIO_GROUPS = {
-    "scenarios/core": "common",
-    "dynamodb": "dynamodb",
-    "memory": "memory",
-    "sqlite": "sqlite",
-    "spanner": "spanner",
-    "bigtable": "bigtable",
-    "scenarios/stores": "shared",
-}
-JAPANESE_COUNTS = (
-    re.compile(
-        r"値(\d+)件、操作場面(\d+)件（共通(\d+)件・DynamoDB固有(\d+)件・メモリ固有(\d+)件・SQLite固有(\d+)件・"
-        r"Spanner固有(\d+)件・Bigtable固有(\d+)件・SQLite・Spanner・Bigtable に共通の共有(\d+)件）、配置(\d+)件の計(\d+)件で、"
-        r"(\d+)規則を対象とする。7つの仕様の文書が定義する(\d+)規則"
-    ),
-    (
-        "values",
-        "scenarios",
-        "common",
-        "dynamodb",
-        "memory",
-        "sqlite",
-        "spanner",
-        "bigtable",
-        "shared",
-        "layout",
-        "total",
-        "covered_rules",
-        "defined_rules",
-    ),
-)
-ENGLISH_COUNTS = (
-    re.compile(
-        r"It has (\d+) cases in total: (\d+) values, (\d+) operation scenarios \((\d+) common, (\d+) DynamoDB-specific, "
-        r"(\d+) memory-specific, (\d+) SQLite-specific, (\d+) Spanner-specific, (\d+) Bigtable-specific, and (\d+) shared "
-        r"scenario common to SQLite, Spanner, and Bigtable\), and (\d+) layout, covering (\d+) rules\. Of the (\d+) rules"
-    ),
-    (
-        "total",
-        "values",
-        "scenarios",
-        "common",
-        "dynamodb",
-        "memory",
-        "sqlite",
-        "spanner",
-        "bigtable",
-        "shared",
-        "layout",
-        "covered_rules",
-        "defined_rules",
-    ),
-)
-# 手で書いた件数の文を持つ文書（リポジトリのルートからの相対パス）。
-DOCUMENT_COUNTS = {
-    "conformance/README.md": JAPANESE_COUNTS,
-    "docs/conformance-guide.ja.md": JAPANESE_COUNTS,
-    "docs/conformance-guide.md": ENGLISH_COUNTS,
-}
 FORMATS = {"values", "scenarios", "layout", "coverage", "manifest"}
 DY19_APIS = {
     "GetItem",
@@ -263,35 +211,6 @@ def check_value(case, where):
             raise ValueError(f"{where}: 境界の期待規則が不一致: {violated}")
     elif "error" in expected or not equal_json(expected.get("value"), value):
         raise ValueError(f"{where}: 値の期待が入力と不一致")
-
-
-def specification_rules(spec_root):
-    core = (spec_root / "core-contract.md").read_text(encoding="utf-8")
-    dynamo = (spec_root / "storage" / "dynamodb.md").read_text(encoding="utf-8")
-    memory = (spec_root / "storage" / "memory.md").read_text(encoding="utf-8")
-    hash_spec = (spec_root / "storage" / "hash.md").read_text(encoding="utf-8")
-    sqlite = (spec_root / "storage" / "sqlite.md").read_text(encoding="utf-8")
-    spanner = (spec_root / "storage" / "spanner.md").read_text(encoding="utf-8")
-    bigtable = (spec_root / "storage" / "bigtable.md").read_text(encoding="utf-8")
-    texts = "\n".join([core, dynamo, memory, hash_spec, sqlite, spanner, bigtable])
-    # defined は 7 つの仕様の文書が定義の行で定める規則（区分は日本語の必須・推奨・任意と英語の MUST・SHOULD・MAY）。判断番号 D-n・MEM-D・SQ-D・SPN-D・BT-D と草案の規則は含めない。
-    defined = set(
-        re.findall(
-            r"^- \*\*(?:必須|推奨|任意|MUST|SHOULD|MAY) ([A-Z]+-\d+)\*\*", texts, re.M
-        )
-    )
-    # 判断番号のうち、DynamoDB の D-n と Bigtable の BT-D6a（封筒の値の表の rules）だけは網羅の対象にする。
-    active = (
-        defined
-        | set(re.findall(r"^\| (D-\d+) \|", dynamo, re.M))
-        | set(re.findall(r"^\| (BT-D6a) \|", bigtable, re.M))
-    )
-    mentioned = set(
-        re.findall(
-            r"\b(?:K|T|H|W|R|E|S|SP|DY|D|F|L|MEM|SQ|SPN|BT)-\d+\b|\bBT-D6a\b", texts
-        )
-    )
-    return active, mentioned, defined
 
 
 def check_single_aggregate_scope(case, where):
@@ -935,47 +854,6 @@ def coverage_text(documents, coverage, defined):
     return "\n".join(lines) + "\n"
 
 
-def count_facts(documents, covered, defined):
-    facts = {
-        "values": 0,
-        "scenarios": 0,
-        "layout": 0,
-        "covered_rules": len(covered),
-        "defined_rules": len(defined),
-    }
-    facts.update({group: 0 for group in SCENARIO_GROUPS.values()})
-    for relative, document in documents.items():
-        cases = len(document.get("cases", []))
-        if document["format"] in {"values", "layout"}:
-            facts[document["format"]] += cases
-        elif document["format"] == "scenarios":
-            group = SCENARIO_GROUPS.get(relative.rsplit("/", 1)[0])
-            if group is None:
-                raise ValueError(f"{relative}: 件数の内訳の分類がない場面のファイル")
-            facts["scenarios"] += cases
-            facts[group] += cases
-    facts["total"] = facts["values"] + facts["scenarios"] + facts["layout"]
-    return facts
-
-
-def check_document_counts(document_root, facts):
-    for relative, (pattern, names) in DOCUMENT_COUNTS.items():
-        matches = pattern.findall(
-            (document_root / relative).read_text(encoding="utf-8")
-        )
-        if len(matches) != 1:
-            raise ValueError(
-                f"{relative}: 件数の文が 1 つではない（{len(matches)} 個）"
-            )
-        wrong = [
-            f"{name} は文書で {written}、実数は {facts[name]}"
-            for name, written in zip(names, matches[0])
-            if int(written) != facts[name]
-        ]
-        if wrong:
-            raise ValueError(f"{relative}: 文書の数が実数と違う: " + "; ".join(wrong))
-
-
 def _load_schemas(root):
     schemas = {}
     registry = Registry()
@@ -1075,10 +953,18 @@ def validate(
     covered, exclusions = _check_coverage(
         root, documents, active, mentioned, defined, update_coverage
     )
+    expected_version = (
+        manifest_version(document_root) if document_root is not None else VERSION
+    )
     if check_manifest:
-        verify(root)
+        verify(root, version=expected_version)
     if document_root is not None:
+        if documents["coverage.json"]["version"] != expected_version:
+            raise ValueError(
+                f"データの版が manifest.py と違う: データは {documents['coverage.json']['version']}、期待は {expected_version}"
+            )
         check_document_counts(document_root, count_facts(documents, covered, defined))
+        check_document_versions(document_root, expected_version)
     counts = {
         kind: sum(
             len(doc.get("cases", []))
@@ -1108,6 +994,12 @@ def main():
         help="core-contract.md・storage/dynamodb.md・storage/memory.md・storage/hash.md・storage/sqlite.md・storage/spanner.md・storage/bigtable.md があるディレクトリ",
     )
     parser.add_argument(
+        "--document-root",
+        type=Path,
+        default=REPOSITORY_ROOT,
+        help="README・案内・仕様 README があるリポジトリのルート",
+    )
+    parser.add_argument(
         "--update-coverage",
         action="store_true",
         help="網羅表を再生成する（その後 manifest rebuild が必要）",
@@ -1120,7 +1012,7 @@ def main():
                 args.spec_root,
                 args.update_coverage,
                 not args.update_coverage,
-                None if args.update_coverage else REPOSITORY_ROOT,
+                None if args.update_coverage else args.document_root,
             )
         )
         print(f"schema: OK ({schemas} schemas, {documents} data files)")
@@ -1136,7 +1028,7 @@ def main():
             if reason != "SDK要求・物理属性・メッセージの実装検査は実行器が担当":
                 print(f"model skip: {where}: {reason}")
         if not args.update_coverage:
-            print(f"documents: OK ({len(DOCUMENT_COUNTS)} documents)")
+            print(f"documents: OK ({len(DOCUMENT_FILES)} documents)")
         print("coverage: updated" if args.update_coverage else "manifest: OK")
     except Exception as error:
         print(f"validation: FAILED: {error}", file=sys.stderr)

@@ -30,7 +30,7 @@ def read_json(path):
     )
 
 
-def inventory(root):
+def inventory(root, version=VERSION):
     files = []
     for path in sorted(
         root.rglob("*"), key=lambda path: path.relative_to(root).as_posix()
@@ -44,11 +44,11 @@ def inventory(root):
                     "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
                 }
             )
-    return {"format": "manifest", "version": VERSION, "files": files}
+    return {"format": "manifest", "version": version, "files": files}
 
 
-def verify(root):
-    expected = inventory(root)
+def verify(root, version=VERSION):
+    expected = inventory(root, version=version)
     actual = read_json(root / "manifest.json")
     if actual != expected:
         expected_files = {entry["path"]: entry["sha256"] for entry in expected["files"]}

@@ -10,6 +10,7 @@ import sys
 import tempfile
 import unittest
 
+import documents
 import manifest
 import validate
 
@@ -857,7 +858,7 @@ class ConformanceToolsTests(unittest.TestCase):
 
     def copy_documents(self):
         document_root = Path(self.temporary.name) / "documents"
-        for relative in validate.DOCUMENT_COUNTS:
+        for relative in documents.DOCUMENT_FILES:
             target = document_root / relative
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(validate.REPOSITORY_ROOT / relative, target)
@@ -866,7 +867,7 @@ class ConformanceToolsTests(unittest.TestCase):
     def shift_count(self, document_root, relative, name):
         path = document_root / relative
         text = path.read_text(encoding="utf-8")
-        pattern, names = validate.DOCUMENT_COUNTS[relative]
+        pattern, names = documents.DOCUMENT_COUNTS[relative]
         match = pattern.search(text)
         index = names.index(name) + 1
         written = int(match.group(index))
@@ -893,6 +894,31 @@ class ConformanceToolsTests(unittest.TestCase):
         document_root = self.copy_documents()
         (document_root / "conformance/README.md").write_text("件数の文がない\n", encoding="utf-8")
         with self.rejected("conformance/README.md: 件数の文が 1 つではない"):
+            validate.validate(self.root, validate.DEFAULT_SPEC_ROOT, check_manifest=False, document_root=document_root)
+
+    def test_documented_version_drift_is_rejected(self):
+        for relative, patterns in documents.DOCUMENT_VERSIONS.items():
+            with self.subTest(path=relative):
+                document_root = self.copy_documents()
+                path = document_root / relative
+                text = path.read_text(encoding="utf-8")
+                match = patterns[0].search(text)
+                path.write_text(
+                    text[:match.start(1)] + "9.9.9" + text[match.end(1):],
+                    encoding="utf-8",
+                )
+                with self.rejected(f"{relative}: 文書の版が実データと違う: 文書で 9.9.9、期待は {manifest.VERSION}"):
+                    validate.validate(
+                        self.root,
+                        validate.DEFAULT_SPEC_ROOT,
+                        check_manifest=False,
+                        document_root=document_root,
+                    )
+
+    def test_missing_version_statement_is_rejected(self):
+        document_root = self.copy_documents()
+        (document_root / "docs/spec/README.md").write_text("版の記述がない\n", encoding="utf-8")
+        with self.rejected("docs/spec/README.md: 版の記述が 1 つではない"):
             validate.validate(self.root, validate.DEFAULT_SPEC_ROOT, check_manifest=False, document_root=document_root)
 
 
